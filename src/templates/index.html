@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Model Prediction</title>
+    <style>
+      :root {
+        --bg: #0f1221;
+        --card: #171a2e;
+        --text: #e8ebff;
+        --muted: #aab1d6;
+        --primary: #6ca4ff;
+        --primary-600: #4b84e9;
+        --border: #262a45;
+        --radius: 16px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Arial;
+        color: var(--text);
+        background: radial-gradient(
+            1200px 800px at 10% -10%,
+            #1a1f3a,
+            transparent
+          ),
+          var(--bg);
+        padding: 24px;
+      }
+
+      .container {
+        max-width: 900px;
+        margin: 0 auto;
+        display: grid;
+        gap: 16px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+      }
+
+      .card {
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.03),
+          rgba(255, 255, 255, 0.01)
+        );
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 18px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+
+      label {
+        font-weight: 600;
+      }
+
+      select {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: #0f1329;
+        color: var(--text);
+      }
+
+      select:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(108, 164, 255, 0.15);
+      }
+
+      .btn {
+        appearance: none;
+        border: 1px solid transparent;
+        padding: 10px 14px;
+        border-radius: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--primary);
+        color: #0c1022;
+      }
+
+      .result {
+        margin-top: 8px;
+      }
+
+      .error {
+        color: #ffdede;
+      }
+
+      .confusion-matrix {
+        margin-top: 20px;
+        padding: 20px;
+        border-radius: var(--radius);
+        background: rgba(0, 0, 0, 0.1);
+        color: var(--text);
+      }
+
+      .matrix-table {
+        width: 100%;
+        text-align: center;
+        border-collapse: collapse;
+        margin-top: 10px;
+      }
+
+      .matrix-table th,
+      .matrix-table td {
+        padding: 10px;
+        border: 1px solid var(--border);
+      }
+
+      .matrix-table th {
+        font-weight: bold;
+        color: var(--muted);
+      }
+
+      .matrix-table td {
+        font-size: 14px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="container">
+      <h1>Model Prediction => Daffa Khairul 3AEC1 (223443007)</h1>
+      <div class="card">
+        <form id="prediction-form">
+          {% for col, options in dropdown_data.items() %}
+          <div class="field">
+            <label for="{{ col }}">{{ col }}</label>
+            <select id="{{ col }}" name="{{ col }}" required>
+              {% for opt in options %}
+              <option value="{{ opt }}">{{ opt }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endfor %}
+          <button class="btn" type="submit">Predict</button>
+        </form>
+        <div id="result" class="result"></div>
+      </div>
+
+      <!-- Confusion Matrix Card -->
+      <div
+        id="confusion-matrix-card"
+        class="card confusion-matrix"
+        style="display: none"
+      >
+        <h2>Confusion Matrix</h2>
+        <table class="matrix-table" id="confusion-matrix-table">
+          <thead>
+            <tr>
+              <th>Predicted</th>
+              <th>True</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>True Negative (TN)</td>
+              <td id="tn-value"></td>
+            </tr>
+            <tr>
+              <td>False Positive (FP)</td>
+              <td id="fp-value"></td>
+            </tr>
+            <tr>
+              <td>False Negative (FN)</td>
+              <td id="fn-value"></td>
+            </tr>
+            <tr>
+              <td>True Positive (TP)</td>
+              <td id="tp-value"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <script>
+      const form = document.getElementById("prediction-form");
+      const resultEl = document.getElementById("result");
+      const confusionMatrixCard = document.getElementById(
+        "confusion-matrix-card"
+      );
+      const confusionMatrixTable = document.getElementById(
+        "confusion-matrix-table"
+      );
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {};
+        [...form.querySelectorAll("select[name]")].forEach((sel) => {
+          payload[sel.name] = sel.value.trim();
+        });
+
+        resultEl.textContent = "Predicting…";
+        try {
+          const res = await fetch("/predict", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Request failed");
+
+          const probs = data.probabilities;
+          let probsHtml = "";
+          if (probs) {
+            probsHtml =
+              "<ul>" +
+              Object.entries(probs)
+                .map(([k, v]) => `<li>${k}: ${(v * 100).toFixed(1)}%</li>`)
+                .join("") +
+              "</ul>";
+          }
+
+          resultEl.innerHTML = `<div>Prediction: <strong>${data.prediction}</strong></div>${probsHtml}`;
+
+          // Fill confusion matrix
+          const confusionMatrix = data.confusion_matrix || {};
+          document.getElementById("tn-value").textContent =
+            confusionMatrix.TN || "N/A";
+          document.getElementById("fp-value").textContent =
+            confusionMatrix.FP || "N/A";
+          document.getElementById("fn-value").textContent =
+            confusionMatrix.FN || "N/A";
+          document.getElementById("tp-value").textContent =
+            confusionMatrix.TP || "N/A";
+
+          confusionMatrixCard.style.display = "block"; // Show the matrix card
+        } catch (err) {
+          resultEl.innerHTML = `<div class="error">Error: ${String(
+            err.message || err
+          )}</div>`;
+        }
+      });
+    </script>
+  </body>
+</html>
